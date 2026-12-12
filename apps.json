@@ -28,6 +28,19 @@
       "previewBg": "#1b2129",
       "accent": "#8bd1d8",
       "status": "ready"
+    },
+    {
+      "id": "materialkit",
+      "zh": "材质调试台",
+      "en": "MaterialKit",
+      "name": "MaterialKit",
+      "sub": "给 webGL 项目调材质 · 打光 · 估性能",
+      "desc": "面向已有 webGL / three.js 项目的材质调试台：导入白模，按零件试塑料、金属、木材等物理材质与影棚光照，实时看效果、估移动端性能；把调好的 GLB、材质 JSON 或 three.js 代码片段带回你的项目。专注把材质调对、调快，不追求通用材质赋予。",
+      "tags": ["webgl", "three.js", "pbr", "debug"],
+      "path": "apps/materialkit/",
+      "previewBg": "#1b2129",
+      "accent": "#d97a4f",
+      "status": "ready"
     }
   ]
 }

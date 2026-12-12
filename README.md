@@ -36,6 +36,16 @@
 
 ![动态波点背景](docs/preview/wavedot.jpg)
 
+### 03　材质调试台 · MaterialKit
+
+给已有 webGL / three.js 项目**调试材质**用的工作台：导入白模，按零件试塑料 / 金属 / 木材等物理材质与影棚光照，实时看效果、估移动端性能，再把结果带回你的项目。不追求通用材质赋予。
+
+- 左键选中 / 右击材质面板 / Shift 多选 / Ctrl+Z 撤销；选中用描边标识，不改动材质
+- GI 近似、GTAO / Bloom / DoF / 抗锯齿 / 色调映射 / 阴影 / 地面逐项开关，附调试视图与实时统计
+- 导出 GLB、材质 JSON、three.js 代码片段或独立查看器
+
+**[打开 →](https://illustrious-entremet-5db35f.netlify.app/apps/materialkit/)**
+
 ---
 
 ## 在本地跑起来
@@ -64,6 +74,8 @@ python3 -m http.server 8791
 
 - **动态波点**：在页面里点「导出 WebGL 代码」，会下载一个独立的 HTML，直接拿去用。
 
+- **材质调试**：在 MaterialKit 里把材质 / 光照调好后，导出 GLB（材质已烘焙）、材质 JSON 或 three.js 代码片段，插回你的 webGL 项目。
+
 ## 目录结构
 
 ```
@@ -73,7 +85,8 @@ python3 -m http.server 8791
 ├─ assets/              总目录样式与图标
 └─ apps/
    ├─ stylekit/         噪声边缘组件
-   └─ wavedot/          动态波点背景
+   ├─ wavedot/          动态波点背景
+   └─ materialkit/      材质调试台（webGL 材质 / 光照调试）
 ```
 
 ## 技术

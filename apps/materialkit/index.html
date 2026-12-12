@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="dsh-design" content="web">
+<title>MaterialKit · 材质调试台</title>
+<link rel="icon" href="../../assets/logo.svg">
+<link rel="stylesheet" href="css/studio.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./assets/vendor/three.module.js",
+    "three/addons/": "./assets/vendor/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<canvas id="stage"></canvas>
+
+<!-- 顶部：返回 + 品牌 + 主操作（胶囊） -->
+<header class="hud top" id="topbar">
+  <a class="back" href="../../" title="返回图形生成库">← 返回</a>
+  <div class="brand"><span class="dot"></span><span class="nm">MaterialKit</span></div>
+  <span class="sep"></span>
+  <button id="btn-import" class="mini clay" type="button" title="导入 OBJ / GLB / GLTF / STL"></button>
+  <input id="file-input" type="file" accept=".obj,.glb,.gltf,.stl" multiple hidden>
+  <button id="btn-demo" class="mini" type="button" title="重新载入示例功放"></button>
+  <span class="sep"></span>
+  <button id="btn-rotate" class="mini" type="button" title="自动旋转（空格）"></button>
+  <button id="btn-snap" class="mini" type="button" title="保存 PNG 快照"></button>
+  <span class="sep"></span>
+  <button id="btn-undo" class="icon-btn" type="button" title="撤销 (Ctrl+Z)" aria-label="撤销">
+    <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-rotate-ccw"/></svg>
+  </button>
+  <button id="btn-redo" class="icon-btn" type="button" title="重做 (Ctrl+Shift+Z)" aria-label="重做">
+    <svg class="ic" style="transform:scaleX(-1)" aria-hidden="true"><use href="assets/icons.svg#i-rotate-ccw"/></svg>
+  </button>
+  <span class="sep"></span>
+  <button id="btn-theme" class="icon-btn" type="button" aria-label="切换明暗主题"></button>
+</header>
+
+<!-- 左：零件 -->
+<aside class="hud parts" id="parts-panel">
+  <div class="panel-head">
+    <span class="ttl">零件</span>
+    <span class="en">Parts</span>
+    <span class="count" id="part-count">0</span>
+    <span class="grow"></span>
+    <button class="icon-btn" id="btn-show-all" type="button" aria-label="全部显示"></button>
+    <button class="icon-btn" id="btn-parts-collapse" type="button" aria-label="收起零件面板" title="收起">
+      <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-panel-left"/></svg>
+    </button>
+  </div>
+  <div class="parts-list" id="parts-list"></div>
+  <div class="parts-foot">点击选中 · 眼睛显隐 · 悬停行可隔离 / 重置</div>
+</aside>
+
+<!-- 右：材质 / 光照 -->
+<aside class="hud studio" id="studio-panel">
+  <button class="icon-btn collapse" id="btn-studio-collapse" type="button" aria-label="收起面板" title="收起">
+    <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-panel-right"/></svg>
+  </button>
+  <div class="seg">
+    <button class="seg-btn on" type="button" data-tab="mat">
+      <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-palette"/></svg>材质
+    </button>
+    <button class="seg-btn" type="button" data-tab="light">
+      <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-lightbulb"/></svg>光照
+    </button>
+    <button class="seg-btn" type="button" data-tab="dbg">
+      <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-sliders-horizontal"/></svg>调试
+    </button>
+  </div>
+  <div class="studio-body">
+
+    <div class="tab-pane on" id="pane-mat">
+      <div class="sel-head" id="sel-head"></div>
+      <div id="mat-host" style="display:flex;flex-direction:column;gap:11px"></div>
+      <div class="note">金属基色 / IOR 取自 <a href="https://physicallybased.info" target="_blank" rel="noopener">physicallybased.info</a>（CC0）· 木纹 / 拉丝 / 喷砂为程序化无缝贴图</div>
+    </div>
+
+    <div class="tab-pane" id="pane-light">
+      <div class="chips" id="light-presets"></div>
+      <div id="light-fields" style="display:flex;flex-direction:column;gap:11px"></div>
+      <div id="light-toggles" style="display:flex;flex-direction:column;gap:4px"></div>
+      <div id="light-bg"></div>
+      <div class="note">RoomEnvironment 影棚环境 · 主光 2048² 软阴影 · ACES 色调映射</div>
+    </div>
+
+    <div class="tab-pane" id="pane-dbg"></div>
+
+  </div>
+</aside>
+
+<!-- 面板收起后的同侧 reopen 轨 -->
+<button class="rail left" id="rail-parts" type="button">
+  <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-layers"/></svg>零件
+</button>
+<button class="rail right" id="rail-studio" type="button">
+  <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-palette"/></svg>面板
+</button>
+
+<!-- 右击浮动材质设置面板（选中但不加强调色） -->
+<div class="hud ctx hidden" id="ctx-panel" role="dialog" aria-label="材质设置">
+  <div class="panel-head">
+    <span class="ttl">材质设置</span>
+    <span class="en">Material</span>
+    <span class="grow"></span>
+    <button class="icon-btn" id="btn-ctx-close" type="button" aria-label="关闭">
+      <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-x"/></svg>
+    </button>
+  </div>
+  <div class="sel-head" id="ctx-head" style="margin:0 2px 8px"></div>
+  <div class="ctx-body" id="ctx-body"></div>
+</div>
+
+<!-- 左下：导出条 -->
+<div class="hud actions" id="actions">
+  <button class="act primary" id="act-glb" type="button" title="导出 GLB：材质烘焙进模型，任何 three.js / Babylon / model-viewer 直接加载"></button>
+  <button class="act" id="act-json" type="button" title="导出零件→材质参数 + 光照 + 相机的 JSON 配置"></button>
+  <button class="act" id="act-code" type="button" title="可复制的 three.js ES Module 片段"></button>
+  <button class="act" id="act-viewer" type="button" title="单文件 HTML 查看器（模型内嵌），双击即看"></button>
+  <span class="sep"></span>
+  <button class="act" id="act-png" type="button" title="保存当前画面 PNG"></button>
+</div>
+
+<!-- 右下：状态 -->
+<div class="hud stats" id="stats"></div>
+
+<!-- 代码弹窗 -->
+<div class="hud modal hidden" id="code-modal" role="dialog" aria-label="three.js 代码片段">
+  <div class="modal-head">
+    <span class="ttl">代码片段</span>
+    <span class="en">three.js module</span>
+    <span class="grow"></span>
+    <button class="mini" id="btn-code-copy" type="button"></button>
+    <button class="mini" id="btn-code-dl" type="button"></button>
+    <button class="icon-btn" id="btn-code-close" type="button" aria-label="关闭"></button>
+  </div>
+  <pre class="code-pre" id="code-pre"></pre>
+  <div class="modal-foot">参数级材质 + 同款光照，贴进任何 three.js 页面即可。贴图级质感（木纹 / 拉丝）已烘焙在 GLB 里；importmap 指向 jsDelivr CDN（three r180）。</div>
+</div>
+
+<!-- 拖拽导入 -->
+<div class="drop" id="drop">
+  <div class="drop-inner">
+    <svg class="ic lg" aria-hidden="true"><use href="assets/icons.svg#i-cube"/></svg>
+    <div class="t">松手导入模型</div>
+    <div class="h">OBJ · GLB · GLTF · STL</div>
+  </div>
+</div>
+
+<!-- 载入 / 空状态 / 提示 -->
+<div class="hud loading" id="loading">
+  <svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-loader"/></svg>解析模型…
+</div>
+<div class="empty" id="empty">
+  <svg class="ic lg" aria-hidden="true"><use href="assets/icons.svg#i-cube"/></svg>
+  <div class="t">拖入模型，或点左上「导入模型」</div>
+  <div class="h">OBJ · GLB · GLTF · STL</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

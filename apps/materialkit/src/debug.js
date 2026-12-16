@@ -3,7 +3,7 @@
    渲染特性开关（GI 近似 / 后处理 / 阴影 / 地面 / 调试视图）
    实时统计 + 设备分级 + 移动端帧率预估 + 网络加载瓶颈
    ============================================================ */
-import { TIERS } from './viewer.js';
+import { TIERS, GTAO_QUALITY } from './viewer.js';
 import { el, icon, slider, toggle, copyText, toast } from './ui.js';
 
 function select({ label, options, value, onChange }) {
@@ -42,8 +42,9 @@ export function buildDebug(viewer, state, hooks = {}) {
   gi.append(toggle({ label: '地面反弹光', value: fx.bounce, onChange: v => set('bounce', v) }).root);
   gi.append(slider({ label: '反弹强度', min: 0, max: 1, step: .05, value: fx.bounceIntensity, onInput: v => set('bounceIntensity', v) }).root);
   gi.append(toggle({ label: '环境光遮蔽 GTAO', value: fx.gtao, onChange: v => set('gtao', v) }).root);
+  gi.append(select({ label: 'GTAO 质量', value: fx.gtaoQuality, options: Object.entries(GTAO_QUALITY).map(([k, v]) => [k, v.zh]), onChange: v => set('gtaoQuality', v) }).root);
   gi.append(slider({ label: '遮蔽强度', min: 0, max: 1.5, step: .05, value: fx.gtaoIntensity, onInput: v => set('gtaoIntensity', v) }).root);
-  gi.append(el('div', 'note', 'three.js 无实时真 GI；此处为 IBL 环境 + 半球反弹光 + GTAO 接触遮蔽的组合近似，可逐项开关对比。'));
+  gi.append(el('div', 'note', 'three.js 无实时真 GI；此处为 IBL 环境 + 半球反弹光 + GTAO 接触遮蔽的组合近似，可逐项开关对比。GTAO 默认关（核显上全分辨率 16 采样实测 160~200ms/帧），要 AO 就开它并选低档（半分辨率 8 采样）。'));
   pane.append(gi);
 
   /* ---- 后处理 ---- */

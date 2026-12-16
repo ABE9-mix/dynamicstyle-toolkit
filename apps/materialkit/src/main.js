@@ -650,9 +650,10 @@ function buildUI() {
     return;
   }
   buildUI();
-  state.thumbs = await renderThumbs();
+  await loadDemo();                      /* 先让模型上屏（首帧不再等 2.2s 的材质球缩略图） */
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  state.thumbs = await renderThumbs();   /* 材质球缩略图后补 */
   panels.forEach(p => p.rebuildGrid());
-  await loadDemo();
 })();
 
 /* 程序化入口 */

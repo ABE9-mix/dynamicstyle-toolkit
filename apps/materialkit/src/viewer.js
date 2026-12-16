@@ -29,17 +29,25 @@ export const LIGHT_PRESETS = {
   outdoor:  { zh: '户外', envIntensity: 1.5,  envRotation: 45,  keyIntensity: 3.0, keyAzimuth: 60,  keyElevation: 72, fillIntensity: .7,  rimIntensity: .5,  exposure: 1.1,  keyColor: '#ffe8c8' },
 };
 
-/* 渲染特性默认值（GI 近似 = IBL + 反弹光 + GTAO） */
+/* 渲染特性默认值
+   默认关 GTAO / 用 FXAA：GTAO 全分辨率 16 采样在核显（Intel UHD）上实测 160~200ms/帧，
+   MSAA×4 再叠 +70ms；默认只留轻量路径，需要 AO 时在调试 tab 里开并选质量档。 */
 export const FX_DEFAULTS = {
   ibl: true, bounce: true, bounceIntensity: .35,
-  gtao: true, gtaoIntensity: .85,
+  gtao: false, gtaoIntensity: .85, gtaoQuality: 'low',
   bloom: false, bloomStrength: .3,
   dof: false, dofAperture: 2.2,
-  aa: 'msaa',
+  aa: 'fxaa',
   toneMapping: 'aces',
   shadows: true, shadowType: 'pcfsoft', shadowSize: 2048,
   ground: 'disc',
   debugView: 'standard',
+};
+/* GTAO 质量档：scale=相对渲染分辨率的倍率，samples=每像素采样数，pd=泊松降噪采样 */
+export const GTAO_QUALITY = {
+  low:  { zh: '低 · 半分辨率 8 采样', scale: .5,  samples: 8,  pd: 4 },
+  mid:  { zh: '中 · 0.75× 12 采样', scale: .75, samples: 12, pd: 6 },
+  high: { zh: '高 · 全分辨率 16 采样', scale: 1,   samples: 16, pd: 8 },
 };
 export const TONE_MAPS = {
   aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping,
@@ -241,7 +249,7 @@ export class Viewer {
     this.scene.overrideMaterial = f.debugView === 'standard' ? null : this.dbgMats[f.debugView];
     this._applyGround();
     /* 后处理链：签名变了才重建（含「是否有选中」——描边需要 composer） */
-    const sig = [f.gtao, f.bloom, f.dof, f.aa, this.selection.length > 0].join('|');
+    const sig = [f.gtao, f.gtaoQuality, f.bloom, f.dof, f.aa, this.selection.length > 0].join('|');
     if (sig !== this._postSig) { this._postSig = sig; this._rebuildPost(); }
     if (this.gtaoPass) this.gtaoPass.blendIntensity = f.gtaoIntensity;
     if (this.bloomPass) this.bloomPass.strength = f.bloomStrength;
@@ -260,10 +268,16 @@ export class Viewer {
     if (f.aa === 'msaa') { c.renderTarget1.samples = 4; c.renderTarget2.samples = 4; }
     c.addPass(new RenderPass(this.scene, this.camera));
     if (f.gtao) {
+      const q = GTAO_QUALITY[f.gtaoQuality] || GTAO_QUALITY.low;
       const g = new GTAOPass(this.scene, this.camera, w, h);
       g.output = GTAOPass.OUTPUT.Default;
-      g.updateGtaoMaterial({ radius: this.maxDim * .12, distanceExponent: 1, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
-      g.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 8 });
+      g.updateGtaoMaterial({ radius: this.maxDim * .12, distanceExponent: 1, thickness: 1, scale: 1, samples: q.samples, distanceFallOff: 1, screenSpaceRadius: false });
+      g.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: q.pd });
+      /* 低/中档：内部 RT 按 scale 缩（composer.setSize 会给所有 pass 传有效分辨率，这里拦一道） */
+      if (q.scale !== 1) {
+        const origSetSize = g.setSize.bind(g);
+        g.setSize = (sw, sh) => origSetSize(Math.max(1, Math.round(sw * q.scale)), Math.max(1, Math.round(sh * q.scale)));
+      }
       g.blendIntensity = f.gtaoIntensity;
       c.addPass(g); this.gtaoPass = g;
     }
@@ -288,6 +302,7 @@ export class Viewer {
     } else if (f.aa === 'smaa') c.addPass(new SMAAPass(w * pr, h * pr));
     c.addPass(new OutputPass());
     this.composer = c;
+    c.setSize(w, h);   /* 让所有 pass 拿到有效分辨率（×像素比），GTAO 按质量档缩放 */
   }
   _applyGround() {
     const f = this.fx;
@@ -414,12 +429,19 @@ export class Viewer {
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }
-  /* 同步渲染 burst 实测单帧耗时：不受后台标签 RAF 节流影响，用作性能标定源 */
-  bench(n = 6) {
+  /* 同步渲染 burst 实测单帧耗时：每帧 readPixels 1px 强制 GPU 同步。
+     只计时 renderOnce 的提交耗时是假的（GPU 异步，会得到 ~1ms → 560fps 的假数）；
+     readPixels 会等 GPU 画完，才量得到真实帧时间。也不受后台标签 RAF 节流影响。 */
+  bench(n = 4) {
+    const gl = this.renderer.getContext();
+    if (!this._benchPx) this._benchPx = new Uint8Array(4);
+    const px = this._benchPx;
+    const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    this.renderOnce(); sync();
     const t0 = performance.now();
-    for (let i = 0; i < n; i++) this.renderOnce();
+    for (let i = 0; i < n; i++) { this.renderOnce(); sync(); }
     const ms = (performance.now() - t0) / n;
-    this.stats.benchMs = +ms.toFixed(2);
+    this.stats.benchMs = +ms.toFixed(1);
     this.stats.benchFps = Math.round(1000 / ms);
     if (this.onStats) this.onStats(this.stats);
     return ms;

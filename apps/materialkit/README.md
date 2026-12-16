@@ -22,11 +22,11 @@ py -3 -m http.server 8791 --bind 127.0.0.1
 - **查看**：轨道相机（阻尼）、点击零件选中、左栏零件列表（显隐眼睛 / 隔离 / 重置材质 / 三角面数）、自动旋转、PNG 快照。
 - **光照**：RoomEnvironment 影棚环境 + 主/补/轮廓三灯；预设（影棚/柔光/轮廓/户外）；环境强度与旋转、主光强度/方位/高度、补光、轮廓光、曝光、地面投影、背景色，全部实时。
 - **调试 / 性能**（第三个 tab）：
-  - *全局光照（近似）*：IBL 环境、地面反弹光（半球）、GTAO 接触遮蔽，逐项开关 + 强度滑块。three.js 无实时真 GI，此为可对比的组合近似。
+  - *全局光照（近似）*：IBL 环境、地面反弹光（半球）、GTAO 接触遮蔽，逐项开关 + 强度滑块。three.js 无实时真 GI，此为可对比的组合近似。**GTAO 默认关**，要 AO 就开它并选「GTAO 质量」低/中/高（低=半分辨率 8 采样）。
   - *后处理*：Bloom、景深 DoF（焦点自动跟相机目标）、抗锯齿（MSAA×4 / FXAA / SMAA / 关）、色调映射（ACES / AgX / Neutral / Reinhard / Linear）。
   - *阴影与地面*：投影开关、PCF / PCFSoft / VSM、1024²–4096²；地面四模式（柔光圆盘 / 镜面反射 / 仅阴影 / 无）。
   - *调试视图*：标准 / 线框 / 法线 / UV 棋盘。
-  - *实时统计*：显示 FPS、同步 burst 实测渲染耗时与渲染 FPS、DrawCalls、三角面、几何/纹理、着色器数、像素比、分辨率。
+  - *实时统计*：显示 FPS、readPixels 强制同步的实测渲染耗时与渲染 FPS、DrawCalls、三角面、几何/纹理、着色器数、像素比、分辨率。
   - *性能预估*：本机 GPU/核心/内存分级；按「实测帧耗时 × 设备系数 × 分辨率 × 后处理倍率」外推五档设备 FPS（标定估算，非目标机实测）；另给中端手机 + 移动优化配置预估；网络侧用 Resource Timing 实测首帧/解析/资源体积，换算 3G/4G/5G/Wi-Fi 下载时间，输出瓶颈建议；一键复制性能报告 JSON。
 - **布局**：两侧面板的折叠按钮就在面板头部；收起后同侧原位留下细长 reopen 轨（零件 / 面板），顺手可恢复。
 - **材质**：26 个产品级预设，色板为真实渲染的材质球。金属基色/IOR 取自 [physicallybased.info](https://physicallybased.info) 材质库（Aluminum / Stainless Steel / Copper / Brass / Chromium / Gold / Titanium / PC / Acrylic / Glass / Tire / Porcelain…），粗糙度/清漆/各向异性按工艺调校；木纹/拉丝/喷砂为程序化无缝贴图（canvas 生成，零外链）。选中零件 → 点预设即赋予；可再调颜色/粗糙度/金属度/清漆/**纹理缩放/纹理旋转**（绕贴图中心）；支持一键应用到全部零件。
@@ -50,6 +50,21 @@ py -3 -m http.server 8791 --bind 127.0.0.1
 | 列表行眼睛 / 悬停图标 | 显隐 / 隔离 / 重置白模 |
 
 微调滑块按「手势」入历史：按下/聚焦记快照，松开/改值提交一条撤销记录，拖动过程不刷屏历史。
+
+## 性能（实测，2026-12-16）
+
+测法：`viewer.bench()` 每帧 `renderOnce()` 后 `gl.readPixels` 1px 强制 GPU 同步（Chrome 的 `gl.finish()` 是空操作；只连跑 `renderOnce()` 量到的是提交耗时 ~1ms 的假数）。测试机 Intel UHD 核显、窗口 1810×1166 @ dpr 1.25（buffer 2262×1457）。
+
+| 配置 | 帧耗时 | 约合 |
+|---|---:|---:|
+| 老默认：GTAO 16 采样全分辨率 + MSAA×4 | 160–200 ms | 5–6 fps |
+| 关 GTAO + MSAA（旧路直渲） | 22 ms | 45 fps |
+| **新默认**：GTAO 关 + FXAA | 22–31 ms | 32–45 fps |
+| GTAO 低档（半分辨率 8 采样） | 73 ms | 14 fps |
+| GTAO 中档（0.75× 12 采样） | 85 ms | 12 fps |
+| GTAO 高档（全分辨率 16 采样） | 125 ms | 8 fps |
+
+结论：**卡顿主要来自 GTAO**（GTAOPass：法线/深度 GBuffer 重渲 + 16 采样 AO + 泊松降噪，占帧时间 ~85%），MSAA×4 叠在 GTAO composer 上再 +70ms。处理：默认 `gtao:false` + `aa:'fxaa'`；新增「GTAO 质量」三档（低=半分辨率 8 采样，给 `GTAOPass.setSize` 拦一道按比例缩）；启动先出模型（firstFrame 6.3s→0.6s）再把材质球缩略图后补（renderThumbs 2.2s）；bench 改 readPixels 同步（原同步 burst 的 560fps 是假数）。
 
 ## URL 参数
 
@@ -99,7 +114,8 @@ materialkit/
 ## 已知问题与测量说明
 
 - 体检工具报的个别「文字叠在一起」为**滚动容器裁切的矩形误报**：被裁掉行的 boundingRect 仍参与比对；实际渲染裁切干净、无重叠。
-- 后台标签的 `requestAnimationFrame` 被浏览器节流（≈1fps），故「显示 FPS」在后台偏低属正常；性能标定改用同步渲染 burst，不受节流影响。
+- 后台标签的 `requestAnimationFrame` 被浏览器节流（≈1fps），故「显示 FPS」在后台偏低属正常；性能标定改用 readPixels 强制同步的 bench，不受节流影响。
+- 显存/核显/独显：Chrome 在双显卡笔记本上默认用核显（Windows「让 Windows 决定」）。要在设置→系统→屏幕→显示卡 里给 chrome.exe 设「高性能」才走独显。
 - 直接调 `window.MaterialKit.viewer.setFx()` 不会回写面板控件；面板驱动请走 UI 或同步 `state.fx`。
 - 移动端帧率为标定外推估算，上线前应在真机复测。
 

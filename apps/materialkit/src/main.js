@@ -644,7 +644,7 @@ function buildUI() {
     document.body.classList.add('preview-mode');
     viewer.controls.enabled = false;
     state.lighting.autoRotate = true;
-    viewer.setFx({ gtao: false, bloom: false, dof: false });
+    viewer.setFx({ gtao: false, bloom: false, dof: false, aa: 'off' });
     viewer.setLighting(state.lighting);
     await loadDemo();
     return;
